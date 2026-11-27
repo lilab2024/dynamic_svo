@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dynamic_svo"
+version = "0.1.0"
+description = "State-conditioned social value orientation weighting for longitudinal control in mixed traffic"
+requires-python = ">=3.11,<3.12"
+dependencies = ["numpy", "pandas", "torch"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-p no:cacheprovider"

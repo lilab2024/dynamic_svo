@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Notebooks and local state
+.ipynb_checkpoints/
+.env
+
+# Run outputs live outside the repository (../results)
+results/
+*.log
