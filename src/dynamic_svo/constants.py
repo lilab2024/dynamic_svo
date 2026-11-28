@@ -53,3 +53,10 @@ GAMMA_CBF = 0.2
 IDM_DELTA = 4.0
 IDM_BOUNDS = {'v0': (8.0, 25.0), 'T': (0.3, 3.0), 's0': (0.5, 5.0), 'a': (0.3, 4.0), 'b': (0.5, 5.0)}
 HUMAN_A_MIN = -9.0  # m/s2, physical emergency braking limit for simulated humans (D041)
+
+# IDM calibration (D021, D033, D046)
+CAL_SEGMENT_S = 60.0  # non-overlapping segments from the start of each usable interval; remainder dropped
+CAL_SEED = 20261127
+CAL_MAXITER = 1000  # scipy differential_evolution defaults, vectorised population
+CAL_POPSIZE = 15
+CAL_TOL = 0.01
