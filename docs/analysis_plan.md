@@ -1,10 +1,22 @@
 # Analysis plan (pre-registration) - dynamic_svo
 
-Status: sections 2 to 6 and 8 are fixed except the items marked as open (revision 3). Every other section is filled in during stage 3 and committed before any result it governs is computed. Every revision is a separate commit that states which results had been seen before the revision. Decision numbers refer to _private/notes/decisions.md.
+Status: all sections are fixed except the items marked as open (revision 4). Every other section is filled in during stage 3 and committed before any result it governs is computed. Every revision is a separate commit that states which results had been seen before the revision. Decision numbers refer to _private/notes/decisions.md.
 
 ## 1. Research questions and hypotheses
 
-To be fixed in a later revision.
+All hypotheses are tested on the locked test set (section 2.2) with the primary endpoint FAR (section 6.1), paired by scenario (D037).
+
+H1 (primary). For each learned architecture, V4 (dynamic phi, spacing-ratio rule) has a lower FAR than the all-human baseline.
+
+H2. For each learned architecture, V4 has a lower FAR than each of the independently trained V0, V1, V2 and V3.
+
+H3 (two-sided). For each learned architecture, V5 (dynamic phi, time-headway-ratio rule) differs in FAR from each of V0 to V3 and from V4.
+
+H4 (descriptive). The number of the nine architectures for which H2 is supported.
+
+H5 (two-sided, descriptive). Differences in FAR between V4 of each learned architecture and each of the four classical controllers, with confidence intervals and no direction stated in advance.
+
+Safety and efficiency (sections 6.4 and 6.5) are reported for every controller; statements such as no safety cost or an efficiency loss of a given size are made only where the confidence intervals support them.
 
 ## 2. Data, development set and locked test set
 
@@ -20,7 +32,7 @@ To be fixed in a later revision.
 
 ## 3. Controllers and matched variants
 
-3.1 Controllers (D022). Learned controllers: LSTM, TCN, Mamba, Transformer, TransformerAttnRes, Diffusion, VADv2, Qwen, SanDRA-Qwen (the nine architectures of the original manuscript). Classical controllers: the calibrated IDM of the ego driver (all-human baseline, section 4.4), a constant time-gap ACC, and FollowerStopper (Stern et al. 2018). Parameters of the classical controllers are fixed in a later revision.
+3.1 Controllers (D022). Learned controllers: LSTM, TCN, Mamba, Transformer, TransformerAttnRes, Diffusion, VADv2, Qwen, SanDRA-Qwen (the nine architectures of the original manuscript). Classical controllers: the calibrated IDM of the ego driver (all-human baseline, section 4.4), a constant time-gap ACC, and FollowerStopper (Stern et al. 2018). Classical parameters (D034). ACC: a = k1 (s - s0 - T v) + k2 (v_l - v) with k1 = 0.23 s^-2 and k2 = 0.07 s^-1 (Milanes and Shladover 2014), T = 1.5 s, s0 = 2.0 m. FollowerStopper (Stern et al. 2018): boundaries dx_k = dx0_k + (dv_-)^2 / (2 d_k) with dx0 = 4.5, 5.25, 6.0 m and d = 1.5, 1.0, 0.5 m/s2; the desired speed U is the mean speed of the immediate leader over the previous 38 s (D035). PI with saturation (Stern et al. 2018): U is the mean ego speed over the previous 38 s, g_l = 7 m, g_u = 30 m, v_catch = 1 m/s, gamma = 2 m, safety distance max(2 s times dv, 4 m). Both Stern controllers output a commanded speed that is turned into an acceleration by first-order tracking with time constant 0.73 s, or 0.36 s when the commanded speed is at least 0.25 m/s below the current speed; the constants are the reported rise times (1.6 s and 0.8 s) divided by 2.2. Every classical ego controller passes through the safety layer of section 5.
 
 3.2 Variants (D023). Every learned architecture is trained separately for each variant: V0 imitation only (no utility term); V1 fixed phi = 0; V2 fixed phi = pi/4; V3 fixed phi = pi/2; V4 dynamic phi = (pi/2) s_front / (s_front + s_rear) from weighted spacings (original rule); V5 dynamic phi = (pi/2) h_front / (h_front + h_rear) with time headways h = spacing / speed (alternative rule, answers R2.1). Exact reward formulas, neighbour weights and numerical safeguards (speed floors, denominators) are fixed in a later revision.
 
@@ -29,6 +41,8 @@ To be fixed in a later revision.
 3.4 Rollout (D024). Training uses a multi-step differentiable rollout in PyTorch: replayed leaders, the ego under the controller and IDM followers are stepped forward together so that the follower response to the ego action contributes a gradient. The rollout horizon is 5 s, i.e. 50 steps of 0.1 s (D030). A diagnostic reports the gradient norm of the follower-related reward term (answers R2.3).
 
 3.5 Language-model backbone (D027). Qwen and SanDRA-Qwen use one small instruction-tuned Qwen model of about 0.5 billion parameters, downloaded once and pinned by repository id and commit; the repository id is Qwen/Qwen2.5-0.5B-Instruct (D033); its commit is looked up read-only and fixed in a later revision before any Qwen training.
+
+3.6 Hyperparameters and checkpoints (D036). Hyperparameters are the defaults of the original code (for example Qwen learning rate 1.5e-4, utility weight 0.10, gradient clip 0.5); there is no tuning. Each architecture is trained for a fixed number of optimiser steps and the last checkpoint is used. Settings without an original default are fixed once by a small pilot on development data, recorded, and kept identical across V0 to V5.
 
 ## 4. Simulation environment and surrounding-vehicle model
 
@@ -68,20 +82,29 @@ To be fixed in a later revision.
 
 ## 7. Selection, tie-breaking and decision rules (fixed before results)
 
-To be fixed in a later revision.
+7.1 Support (D037). A hypothesis is supported when the 95 percent cluster-bootstrap confidence interval of the paired difference on the test set, Holm-adjusted within its family (section 8.2), excludes 0 in the stated direction.
+
+7.2 Safety gate. Every controller and variant is reported. Results enter performance statements only if there is no collision between any vehicle pair in any test scenario. Infeasible safety-layer steps are always reported.
+
+7.3 Seeds. For each scenario the metric is first averaged over the seeds of a variant; the bootstrap then resamples scenario clusters.
+
+7.4 Failed runs. A training run that diverges (for example a NaN loss) is recorded as failed and is not replaced by a new seed; the variant is evaluated on its remaining seeds and the number of failures is reported.
+
+7.5 Frozen test run. The test set is run once, after all code and configuration have been committed.
 
 ## 8. Seeds, budgets and uncertainty reporting
 
 8.1 Seed rule (D026). All learned architectures and variants use the same number of training seeds. Before the formal runs a timing trial (no metric output) projects the total GPU time of all formal training runs; if the projection is at most 72 GPU-hours, 5 seeds are used, otherwise 3. The projection and the resulting seed count are committed before the formal runs start.
 
-8.2 Uncertainty (D032). All comparisons are paired by scenario. 95 percent confidence intervals come from a bootstrap that resamples clusters of (experiment, window). Comparison families: every variant against the all-human baseline; V4 and V5 against V0 to V3 with Holm correction. Variation across seeds is reported separately. Resample count and bootstrap seed are fixed in a later revision.
+8.2 Uncertainty (D032). All comparisons are paired by scenario. 95 percent confidence intervals come from a bootstrap that resamples clusters of (experiment, window). Comparison families: every variant against the all-human baseline; V4 and V5 against V0 to V3 with Holm correction. Variation across seeds is reported separately. The bootstrap uses 10000 resamples with seed 20261127. Holm families are formed within each architecture: 8 comparisons, V4 and V5 each against V0, V1, V2 and V3 (D038). Consistency across architectures is described by H4.
 
 ## 9. Mapping of reviewer comments to analyses
 
-To be fixed in a later revision.
+R1.1 lane influence: single-lane ring; discussed as a limitation. R1.2 platoon size and ego position: sections 4.1 and 4.2. R1.3 Figure 2: manuscript edit. R1.4 choice of scenario and data, environment details: sections 2 and 4. R1.5 limitations and R1.6 real-vehicle challenges: discussion section of the manuscript. R2.1 mapping justification and alternatives: section 3.2 (V5). R2.2 independently trained no-SVO, fixed-SVO and dynamic-SVO variants with matched budgets and seeds: sections 3.2, 3.3, 3.6 and 8. R2.3 follower-reward gradient: section 3.4. R2.4 safety derivation and pairwise reporting: section 5. R2.5 simulated all-human baseline, more trajectories and uncertainty: sections 2.2, 4.1, 4.4 and 8.2. R2.6 string-stability wording, efficiency and safety margins: section 6. R2.7 implementation details and unified protocol: section 3.3 and an implementation table in the manuscript. R2.8 inconsistencies: section 6.1 and manuscript edits. R3.1 abstract, R3.2 framing of the experimental validation, R3.3 language: manuscript edits. Editor: methodological rationale (sections 2 to 5), reproducibility (public repository with lock file), discussion of results (manuscript).
 
 ## 10. Revision log
 
 - Revision 1 (2026-11-27): sections 2 and 4 fixed (D016 to D021). Results seen before this revision: none; only read-only data structure checks (F011 to F014) and no controller, calibration or simulation output.
 - Revision 2 (2026-11-27): section 3 and section 8.1 fixed (D022 to D027). Results seen before this revision: none.
 - Revision 3 (2026-11-27): sections 3.4, 3.5, 4.3, 4.5, 5, 6 and 8.2 fixed (D028 to D033). Results seen before this revision: none.
+- Revision 4 (2026-11-27): sections 1, 3.1 (classical parameters), 3.6, 7, 8.2 and 9 fixed (D034 to D038). Results seen before this revision: none.
