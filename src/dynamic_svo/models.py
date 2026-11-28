@@ -16,7 +16,116 @@ class LSTMPolicy(nn.Module):
         return C.FEATURE_SCALE['accel'] * self.head(out[:, -1]).squeeze(-1)
 
 
-ARCHITECTURES = {'lstm': LSTMPolicy}
+class _CausalBlock(nn.Module):
+    def __init__(self, ch, dilation, k=3):
+        super().__init__()
+        self.pad = (k - 1) * dilation
+        self.conv = nn.Conv1d(ch, ch, k, dilation=dilation)
+        self.act = nn.ReLU()
+
+    def forward(self, x):
+        y = self.conv(nn.functional.pad(x, (self.pad, 0)))
+        return x + self.act(y)
+
+
+class TCNPolicy(nn.Module):
+    def __init__(self, ch=64, dilations=(1, 2, 4, 8)):
+        super().__init__()
+        self.inp = nn.Conv1d(C.N_FEATURES, ch, 1)
+        self.blocks = nn.Sequential(*[_CausalBlock(ch, d) for d in dilations])
+        self.head = nn.Linear(ch, 1)
+
+    def forward(self, hist):
+        y = self.blocks(self.inp(hist.transpose(1, 2)))
+        return C.FEATURE_SCALE['accel'] * self.head(y[:, :, -1]).squeeze(-1)
+
+
+class _MambaLayer(nn.Module):
+    # Selective state-space layer in plain PyTorch (sequential scan over the 30-step history).
+    def __init__(self, d=64, n_state=16, k_conv=4):
+        super().__init__()
+        self.in_proj = nn.Linear(d, 2 * d)
+        self.conv = nn.Conv1d(d, d, k_conv, groups=d)
+        self.k = k_conv
+        self.dt = nn.Linear(d, d)
+        self.bc = nn.Linear(d, 2 * n_state)
+        self.A_log = nn.Parameter(torch.log(torch.arange(1, n_state + 1, dtype=torch.float32)).repeat(d, 1))
+        self.D = nn.Parameter(torch.ones(d))
+        self.out = nn.Linear(d, d)
+        self.norm = nn.LayerNorm(d)
+        self.n = n_state
+
+    def forward(self, x):
+        u, z = self.in_proj(x).chunk(2, dim=-1)
+        u = self.conv(nn.functional.pad(u.transpose(1, 2), (self.k - 1, 0))).transpose(1, 2)
+        u = nn.functional.silu(u)
+        dt = nn.functional.softplus(self.dt(u))
+        Bm, Cm = self.bc(u).split(self.n, dim=-1)
+        A = -torch.exp(self.A_log.to(x.dtype))
+        h = torch.zeros(x.shape[0], x.shape[2], self.n, dtype=x.dtype, device=x.device)
+        ys = []
+        for t in range(x.shape[1]):
+            h = torch.exp(dt[:, t, :, None] * A) * h + dt[:, t, :, None] * Bm[:, t, None, :] * u[:, t, :, None]
+            ys.append((h * Cm[:, t, None, :]).sum(-1) + self.D * u[:, t])
+        y = torch.stack(ys, dim=1) * nn.functional.silu(z)
+        return self.norm(x + self.out(y))
+
+
+class MambaPolicy(nn.Module):
+    def __init__(self, d=64, layers=2):
+        super().__init__()
+        self.inp = nn.Linear(C.N_FEATURES, d)
+        self.layers = nn.ModuleList([_MambaLayer(d) for _ in range(layers)])
+        self.head = nn.Linear(d, 1)
+
+    def forward(self, hist):
+        x = self.inp(hist)
+        for layer in self.layers:
+            x = layer(x)
+        return C.FEATURE_SCALE['accel'] * self.head(x[:, -1]).squeeze(-1)
+
+
+class _Encoder(nn.Module):
+    def __init__(self, d=64, heads=4, layers=2, ff=128, attn_res=False):
+        super().__init__()
+        self.inp = nn.Linear(C.N_FEATURES, d)
+        self.pos = nn.Parameter(torch.zeros(1, C.HISTORY_STEPS, d))
+        self.layers = nn.ModuleList([nn.TransformerEncoderLayer(d, heads, ff, dropout=0.0, batch_first=True) for _ in range(layers)])
+        self.attn_res = attn_res
+        if attn_res:
+            self.depth_logits = nn.ParameterList([nn.Parameter(torch.zeros(i + 1)) for i in range(layers + 1)])
+
+    def forward(self, hist):
+        x = self.inp(hist) + self.pos[:, -hist.shape[1]:]
+        if not self.attn_res:
+            for layer in self.layers:
+                x = layer(x)
+            return x
+        outs = [x]
+        for i, layer in enumerate(self.layers):
+            w = torch.softmax(self.depth_logits[i], dim=0)
+            outs.append(layer(sum(w[j] * outs[j] for j in range(len(outs)))))
+        w = torch.softmax(self.depth_logits[-1], dim=0)
+        return sum(w[j] * outs[j + 1] for j in range(len(outs) - 1))
+
+
+class TransformerPolicy(nn.Module):
+    def __init__(self, attn_res=False):
+        super().__init__()
+        self.enc = _Encoder(attn_res=attn_res)
+        self.head = nn.Linear(64, 1)
+
+    def forward(self, hist):
+        return C.FEATURE_SCALE['accel'] * self.head(self.enc(hist)[:, -1]).squeeze(-1)
+
+
+class TransformerAttnResPolicy(TransformerPolicy):
+    def __init__(self):
+        super().__init__(attn_res=True)
+
+
+ARCHITECTURES = {'lstm': LSTMPolicy, 'tcn': TCNPolicy, 'mamba': MambaPolicy, 'transformer': TransformerPolicy,
+                 'transformer_attnres': TransformerAttnResPolicy}
 
 
 def build(arch):
