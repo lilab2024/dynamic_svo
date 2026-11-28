@@ -39,3 +39,17 @@ WINDOW_LENGTH_S = 60.0  # D020
 WINDOW_STRIDE_S = 30.0  # D020
 N_LEADERS_DEFAULT = 3  # D020
 N_FOLLOWERS_DEFAULT = 5  # D020
+
+# Safety layer (D028, D033; analysis_plan.md section 5)
+A_MIN = -4.5  # m/s2, actuator lower limit of every ego controller
+A_MAX = 3.0  # m/s2, actuator upper limit
+B_EGO = 4.5  # m/s2, assumed ego braking capability
+B_LEAD = 4.5  # m/s2, assumed worst-case leader deceleration
+S0_SAFE = 2.0  # m
+TAU_SAFE = 0.1  # s, one step
+GAMMA_CBF = 0.2
+
+# Simulated human drivers (D018, D021, D033, D041)
+IDM_DELTA = 4.0
+IDM_BOUNDS = {'v0': (8.0, 25.0), 'T': (0.3, 3.0), 's0': (0.5, 5.0), 'a': (0.3, 4.0), 'b': (0.5, 5.0)}
+HUMAN_A_MIN = -9.0  # m/s2, physical emergency braking limit for simulated humans (D041)

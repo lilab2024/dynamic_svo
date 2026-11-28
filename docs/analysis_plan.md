@@ -1,6 +1,6 @@
 # Analysis plan (pre-registration) - dynamic_svo
 
-Status: all sections are fixed except the items marked as open (revision 4). Every other section is filled in during stage 3 and committed before any result it governs is computed. Every revision is a separate commit that states which results had been seen before the revision. Decision numbers refer to _private/notes/decisions.md.
+Status: all sections are fixed except the items marked as open (revision 5). Every other section is filled in during stage 3 and committed before any result it governs is computed. Every revision is a separate commit that states which results had been seen before the revision. Decision numbers refer to _private/notes/decisions.md.
 
 ## 1. Research questions and hypotheses
 
@@ -54,7 +54,11 @@ Safety and efficiency (sections 6.4 and 6.5) are reported for every controller; 
 
 4.4 Baselines (D017). All-human baseline: the ego position is driven by its own calibrated IDM under the identical scenario, leaders and followers (answers R2.5). The recorded trajectory is reported as a reference, not as the main baseline.
 
-4.5 Integration (D029). All simulations and rollouts use a step of 0.1 s; recorded data are taken at every third frame (30 Hz to 10 Hz). The state update scheme is fixed together with the simulator unit tests in a later revision.
+4.5 Integration (D029). All simulations and rollouts use a step of 0.1 s; recorded data are taken at every third frame (30 Hz to 10 Hz). State update (D040): ballistic, x(k+1) = x + v dt + a dt^2 / 2 and v(k+1) = v + a dt; when the speed would become negative within the step, the vehicle stops inside the step (displacement v^2 / (2 |a|), speed 0) (Treiber and Kanagaraj 2015). Replayed leaders take their recorded positions and speeds; all simulated vehicles are updated simultaneously from the state at step k.
+
+4.6 Simulated human accelerations (D041). IDM output is clipped to [-9.0, a] m/s2; -9.0 m/s2 represents emergency braking on dry asphalt and a is the IDM maximum acceleration. A non-positive gap gives -9.0 m/s2.
+
+4.7 Collisions (D042). A collision is a non-positive gap between any two consecutive vehicles of which at least the follower is simulated. The scenario stops at the first collision and is marked; metrics are computed up to that step and flagged; any collision fails the safety gate of section 7.2 for the controller concerned.
 
 ## 5. Safety layer and its assumptions
 
@@ -64,7 +68,7 @@ Safety and efficiency (sections 6.4 and 6.5) are reported for every controller; 
 
 5.3 Constants (D033). Actuator limits [-4.5, 3.0] m/s2; b_e = b_l = 4.5 m/s2; s0 = 2.0 m; tau = 0.1 s (one step); gamma = 0.2.
 
-5.4 Scope and proof. The same layer is applied to every ego controller (learned and classical) in training and evaluation; the all-human baseline ego is not shielded. The exact discrete-time form and its proof, with the assumptions (initial safety h(0) >= 0, leader deceleration at most b_l, achievable ego deceleration, step size, feasibility), are derived and unit-tested before any controller run; any correction is a new revision of this plan.
+5.4 Scope and proof. The same layer is applied to every ego controller (learned and classical) in training and evaluation; the all-human baseline ego is not shielded. The bound is computed in closed form for the ballistic update of section 4.5, with a separate branch when the ego stops within the step. The exact discrete-time form and its proof, with the assumptions (initial safety h(0) >= 0, leader deceleration at most b_l, achievable ego deceleration, step size, feasibility), are derived and unit-tested before any controller run; any correction is a new revision of this plan.
 
 5.5 Reporting. Interventions (steps where the bound is active), infeasible steps, collisions, and the minimum gap and number of steps with h < 0 for every vehicle pair.
 
@@ -108,3 +112,4 @@ R1.1 lane influence: single-lane ring; discussed as a limitation. R1.2 platoon s
 - Revision 2 (2026-11-27): section 3 and section 8.1 fixed (D022 to D027). Results seen before this revision: none.
 - Revision 3 (2026-11-27): sections 3.4, 3.5, 4.3, 4.5, 5, 6 and 8.2 fixed (D028 to D033). Results seen before this revision: none.
 - Revision 4 (2026-11-27): sections 1, 3.1 (classical parameters), 3.6, 7, 8.2 and 9 fixed (D034 to D038). Results seen before this revision: none.
+- Revision 5 (2026-11-27): sections 4.5 (state update), 4.6, 4.7 and 5.4 fixed (D040 to D042). Results seen before this revision: none; F020 is a data integrity check and F021 a sandbox feasibility check of the safety layer, neither involves a controller or a metric.
