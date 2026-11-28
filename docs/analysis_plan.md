@@ -1,6 +1,6 @@
 # Analysis plan (pre-registration) - dynamic_svo
 
-Status: sections 2 and 4 are fixed (revision 1). Every other section is filled in during stage 3 and committed before any result it governs is computed. Every revision is a separate commit that states which results had been seen before the revision. Decision numbers refer to _private/notes/decisions.md.
+Status: sections 2 and 4 are fixed; section 3 and part of section 8 are fixed (revision 2). Every other section is filled in during stage 3 and committed before any result it governs is computed. Every revision is a separate commit that states which results had been seen before the revision. Decision numbers refer to _private/notes/decisions.md.
 
 ## 1. Research questions and hypotheses
 
@@ -20,7 +20,15 @@ To be fixed in a later revision.
 
 ## 3. Controllers and matched variants
 
-To be fixed in a later revision.
+3.1 Controllers (D022). Learned controllers: LSTM, TCN, Mamba, Transformer, TransformerAttnRes, Diffusion, VADv2, Qwen, SanDRA-Qwen (the nine architectures of the original manuscript). Classical controllers: the calibrated IDM of the ego driver (all-human baseline, section 4.4), a constant time-gap ACC, and FollowerStopper (Stern et al. 2018). Parameters of the classical controllers are fixed in a later revision.
+
+3.2 Variants (D023). Every learned architecture is trained separately for each variant: V0 imitation only (no utility term); V1 fixed phi = 0; V2 fixed phi = pi/4; V3 fixed phi = pi/2; V4 dynamic phi = (pi/2) s_front / (s_front + s_rear) from weighted spacings (original rule); V5 dynamic phi = (pi/2) h_front / (h_front + h_rear) with time headways h = spacing / speed (alternative rule, answers R2.1). Exact reward formulas, neighbour weights and numerical safeguards (speed floors, denominators) are fixed in a later revision.
+
+3.3 Unified training interface (D025). Every learned architecture outputs a continuous ego acceleration through a differentiable head. All variants of all architectures use the same objective: lambda_imit times the imitation loss plus lambda_u times the negative mean utility accumulated over the multi-step rollout (section 3.4); V0 uses lambda_u = 0. Architecture-specific auxiliary losses are kept but are identical across V0 to V5 within an architecture. Diffusion applies the utility to the acceleration of its prior head; VADv2 applies it to the probability-weighted mean acceleration over its vocabulary; Qwen and SanDRA-Qwen keep the language-model backbone frozen and train only the output head, and their text decisions do not drive the vehicle. The same safety layer (section 5) is used for every controller in training and evaluation. Within an architecture all variants get the same number of optimiser steps and the same hyperparameters.
+
+3.4 Rollout (D024). Training uses a multi-step differentiable rollout in PyTorch: replayed leaders, the ego under the controller and IDM followers are stepped forward together so that the follower response to the ego action contributes a gradient. The rollout horizon and integration step are fixed in a later revision. A diagnostic reports the gradient norm of the follower-related reward term (answers R2.3).
+
+3.5 Language-model backbone (D027). Qwen and SanDRA-Qwen use one small instruction-tuned Qwen model of about 0.5 billion parameters, downloaded once and pinned by repository id and commit; the exact id and commit are fixed in a later revision before any Qwen training.
 
 ## 4. Simulation environment and surrounding-vehicle model
 
@@ -46,7 +54,9 @@ To be fixed in a later revision.
 
 ## 8. Seeds, budgets and uncertainty reporting
 
-To be fixed in a later revision.
+8.1 Seed rule (D026). All learned architectures and variants use the same number of training seeds. Before the formal runs a timing trial (no metric output) projects the total GPU time of all formal training runs; if the projection is at most 72 GPU-hours, 5 seeds are used, otherwise 3. The projection and the resulting seed count are committed before the formal runs start.
+
+8.2 Uncertainty reporting is fixed in a later revision.
 
 ## 9. Mapping of reviewer comments to analyses
 
@@ -55,3 +65,4 @@ To be fixed in a later revision.
 ## 10. Revision log
 
 - Revision 1 (2026-11-27): sections 2 and 4 fixed (D016 to D021). Results seen before this revision: none; only read-only data structure checks (F011 to F014) and no controller, calibration or simulation output.
+- Revision 2 (2026-11-27): section 3 and section 8.1 fixed (D022 to D027). Results seen before this revision: none.
