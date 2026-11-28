@@ -124,8 +124,60 @@ class TransformerAttnResPolicy(TransformerPolicy):
         super().__init__(attn_res=True)
 
 
+class DiffusionPolicy(nn.Module):
+    # Transformer encoder, prior head (the action, D067) and a denoiser trained with a DDPM noise loss (auxiliary).
+    def __init__(self, d=64):
+        super().__init__()
+        self.enc = _Encoder()
+        self.prior = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, 1))
+        self.denoise = nn.Sequential(nn.Linear(d + 2, 128), nn.ReLU(), nn.Linear(128, 128), nn.ReLU(), nn.Linear(128, 1))
+        betas = torch.linspace(C.DIFFUSION_BETA[0], C.DIFFUSION_BETA[1], C.DIFFUSION_STEPS)
+        self.register_buffer('alpha_bar', torch.cumprod(1.0 - betas, dim=0))
+
+    def forward(self, hist):
+        return C.FEATURE_SCALE['accel'] * self.prior(self.enc(hist)[:, -1]).squeeze(-1)
+
+    def aux_loss(self, hist, target):
+        c = self.enc(hist)[:, -1]
+        x0 = (target / C.FEATURE_SCALE['accel'])[:, None].to(c.dtype)
+        t = torch.randint(0, C.DIFFUSION_STEPS, (c.shape[0],), device=c.device)
+        noise = torch.randn_like(x0)
+        ab = self.alpha_bar.to(c.dtype)[t][:, None]
+        xt = torch.sqrt(ab) * x0 + torch.sqrt(1.0 - ab) * noise
+        tt = (t.to(c.dtype) / C.DIFFUSION_STEPS)[:, None]
+        pred = self.denoise(torch.cat([c, xt, tt], dim=1))
+        return ((pred - noise) ** 2).mean()
+
+
+class VADv2Policy(nn.Module):
+    # Transformer encoder and a distribution over a fixed vocabulary of accelerations (D066); the action is the
+    # probability-weighted mean; auxiliary loss is cross-entropy to the vocabulary entry nearest to the target.
+    def __init__(self, d=64):
+        super().__init__()
+        self.enc = _Encoder()
+        self.head = nn.Linear(d, C.VADV2_VOCAB)
+        self.register_buffer('vocab', torch.linspace(C.A_MIN, C.A_MAX, C.VADV2_VOCAB))
+        self.register_buffer('vocab_ready', torch.zeros((), dtype=torch.bool))
+
+    def prepare(self, samples):
+        q = torch.tensor([(i + 0.5) / C.VADV2_VOCAB for i in range(C.VADV2_VOCAB)], dtype=torch.float64)
+        v = torch.quantile(samples['target'].to(torch.float64), q)
+        self.vocab.copy_(v.to(self.vocab.dtype))
+        self.vocab_ready.fill_(True)
+
+    def logits(self, hist):
+        return self.head(self.enc(hist)[:, -1])
+
+    def forward(self, hist):
+        return (torch.softmax(self.logits(hist), dim=-1) * self.vocab.to(hist.dtype)).sum(-1)
+
+    def aux_loss(self, hist, target):
+        idx = (target[:, None].to(self.vocab.dtype) - self.vocab[None, :]).abs().argmin(dim=1)
+        return nn.functional.cross_entropy(self.logits(hist), idx)
+
+
 ARCHITECTURES = {'lstm': LSTMPolicy, 'tcn': TCNPolicy, 'mamba': MambaPolicy, 'transformer': TransformerPolicy,
-                 'transformer_attnres': TransformerAttnResPolicy}
+                 'transformer_attnres': TransformerAttnResPolicy, 'diffusion': DiffusionPolicy, 'vadv2': VADv2Policy}
 
 
 def build(arch):

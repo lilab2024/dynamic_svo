@@ -31,7 +31,10 @@ def train(samples, arch, variant, seed, steps=C.TRAIN_STEPS, batch=C.TRAIN_BATCH
         raise ValueError('missing default for ' + arch + '; fix it by the recorded pilot first (D036)')
     uw = 0.0 if variant == 'V0' else hp['utility_weight']
     seed_all(seed)
-    model = M.build(arch).to(device=device, dtype=dtype)
+    model = M.build(arch)
+    if hasattr(model, 'prepare'):
+        model.prepare(samples)
+    model = model.to(device=device, dtype=dtype)
     opt = torch.optim.Adam(model.parameters(), lr=hp['lr'])
     gen = torch.Generator().manual_seed(seed)
     n = samples['hist'].shape[0]
@@ -50,7 +53,8 @@ def train(samples, arch, variant, seed, steps=C.TRAIN_STEPS, batch=C.TRAIN_BATCH
             l_util = res['loss'].mean()
             diag = {'clipped_share': float(res['clipped'].float().mean()), 'shield_share': float(res['shield_active'].float().mean()),
                     'phi_mean': float(res['phi'].mean())}
-        loss = l_imit + uw * l_util
+        l_aux = model.aux_loss(b['hist'], b['target']) if hasattr(model, 'aux_loss') else torch.zeros((), device=device, dtype=dtype)
+        loss = l_imit + uw * l_util + C.AUX_LOSS_WEIGHT * l_aux
         opt.zero_grad(set_to_none=True)
         loss.backward()
         gnorm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), hp['grad_clip']))
@@ -59,7 +63,7 @@ def train(samples, arch, variant, seed, steps=C.TRAIN_STEPS, batch=C.TRAIN_BATCH
             log('step %d: non-finite loss, run diverged' % step)
             return model, {'diverged': True, 'step': step, 'history': hist_log}
         if step % log_every == 0 or step == 1 or step == steps:
-            rec = {'step': step, 'loss': float(loss), 'imit': float(l_imit), 'util': float(l_util), 'grad_norm': gnorm, **diag}
+            rec = {'step': step, 'loss': float(loss), 'imit': float(l_imit), 'util': float(l_util), 'aux': float(l_aux), 'grad_norm': gnorm, **diag}
             hist_log.append(rec)
             log('step %d loss %.4f imit %.4f util %.4f grad %.3f %.1f s' % (step, rec['loss'], rec['imit'], rec['util'], gnorm, time.time() - t0))
     return model, {'diverged': False, 'step': steps, 'history': hist_log, 'n_params': M.n_params(model),

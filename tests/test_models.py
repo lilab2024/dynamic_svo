@@ -3,7 +3,7 @@ import torch
 
 from dynamic_svo import models as M
 
-ARCHS = ('lstm', 'tcn', 'mamba', 'transformer', 'transformer_attnres')
+ARCHS = ('lstm', 'tcn', 'mamba', 'transformer', 'transformer_attnres', 'diffusion', 'vadv2')
 
 
 @pytest.mark.parametrize('arch', ARCHS)
@@ -16,9 +16,12 @@ def test_shape_size_gradient_and_determinism(arch):
     y = m1(x)
     assert y.shape == (5,) and torch.isfinite(y).all()
     assert torch.equal(y, m2(x))
-    assert 20000 < M.n_params(m1) < 150000
+    assert 20000 < M.n_params(m1) < 150000, M.n_params(m1)
     y.sum().backward()
-    assert all(p.grad is not None for p in m1.parameters() if p.requires_grad)
+    if arch == 'diffusion':
+        assert all(p.grad is not None for n, p in m1.named_parameters() if not n.startswith('denoise'))
+    else:
+        assert all(p.grad is not None for p in m1.parameters() if p.requires_grad)
 
 
 @pytest.mark.parametrize('arch', ARCHS)
@@ -46,3 +49,38 @@ def test_attnres_depth_weights_present():
 def test_unknown_architecture():
     with pytest.raises(ValueError):
         M.build('qwen')
+
+
+def test_vadv2_vocabulary_quantiles_and_aux():
+    m = M.build('vadv2')
+    targets = torch.linspace(-2.0, 2.0, 1001, dtype=torch.float64)
+    m.prepare({'target': targets})
+    q = torch.tensor([(i + 0.5) / 32 for i in range(32)], dtype=torch.float64)
+    assert torch.allclose(m.vocab.double(), torch.quantile(targets, q), atol=1e-6)
+    assert bool(m.vocab_ready) and torch.all(m.vocab[1:] > m.vocab[:-1])
+    x = torch.randn(4, 30, 12)
+    y = m(x)
+    assert torch.all(y >= m.vocab.min() - 1e-6) and torch.all(y <= m.vocab.max() + 1e-6)
+    aux = m.aux_loss(x, torch.tensor([-2.0, 0.0, 0.5, 2.0]))
+    assert aux > 0 and torch.isfinite(aux)
+    sd = m.state_dict()
+    assert 'vocab' in sd and 'vocab_ready' in sd
+
+
+def test_diffusion_prior_is_the_action_and_aux_trains_denoiser():
+    torch.manual_seed(0)
+    m = M.build('diffusion')
+    x = torch.randn(8, 30, 12)
+    y = m(x)
+    assert y.shape == (8,)
+    aux = m.aux_loss(x, torch.zeros(8))
+    aux.backward()
+    assert m.denoise[0].weight.grad is not None and torch.isfinite(aux)
+    assert m.alpha_bar.shape == (20,) and m.alpha_bar[0] > m.alpha_bar[-1]
+
+
+def test_new_defaults():
+    from dynamic_svo import constants as C
+    assert C.TRAIN_DEFAULTS['vadv2'] == {'lr': 4.0e-4, 'utility_weight': 0.15, 'grad_clip': 0.5}
+    assert C.TRAIN_DEFAULTS['sandra_qwen'] == {'lr': 1.5e-4, 'utility_weight': 0.10, 'grad_clip': 0.5}
+    assert (C.DIFFUSION_STEPS, C.DIFFUSION_BETA, C.VADV2_VOCAB, C.AUX_LOSS_WEIGHT) == (20, (1.0e-4, 0.02), 32, 1.0)

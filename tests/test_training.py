@@ -132,9 +132,24 @@ def test_v0_never_rolls_out(samples, monkeypatch):
 
 def test_missing_defaults_refused(samples):
     with pytest.raises(ValueError):
-        TR.train(samples, 'vadv2', 'V4', seed=1, steps=1, batch=2)
+        TR.train(samples, 'lstm', 'V4', seed=1, steps=1, batch=2, hyper={'lr': None, 'utility_weight': 0.1, 'grad_clip': 0.5})
 
 
 def test_follower_gradient_nonzero(samples):
     m = M.build('lstm').to(torch.float32)
     assert TR.follower_gradient_norm(m, samples, 'V4', n=4) > 0
+
+
+def test_vadv2_vocabulary_built_from_training_targets(samples):
+    m, info = TR.train(samples, 'vadv2', 'V4', seed=2, steps=2, batch=4)
+    assert bool(m.vocab_ready)
+    q = torch.tensor([(i + 0.5) / 32 for i in range(32)], dtype=torch.float64)
+    assert torch.allclose(m.vocab.double(), torch.quantile(samples['target'], q), atol=1e-5)
+    assert info['history'][-1]['aux'] > 0
+
+
+def test_diffusion_trains_with_aux_loss(samples):
+    m, info = TR.train(samples, 'diffusion', 'V2', seed=2, steps=2, batch=4)
+    r = info['history'][-1]
+    assert not info['diverged'] and r['aux'] > 0
+    assert math.isclose(r['loss'], r['imit'] + 0.15 * r['util'] + 1.0 * r['aux'], rel_tol=1e-5)

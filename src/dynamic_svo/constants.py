@@ -91,8 +91,8 @@ TRAIN_DEFAULTS = {
     'transformer_attnres': {'lr': 4.0e-4, 'utility_weight': 0.10, 'grad_clip': 0.5},
     'diffusion': {'lr': 3.0e-4, 'utility_weight': 0.15, 'grad_clip': 0.5},
     'qwen': {'lr': 1.5e-4, 'utility_weight': 0.10, 'grad_clip': 0.5},
-    'vadv2': {'lr': None, 'utility_weight': 0.15, 'grad_clip': None},
-    'sandra_qwen': {'lr': None, 'utility_weight': 0.10, 'grad_clip': None},
+    'vadv2': {'lr': 4.0e-4, 'utility_weight': 0.15, 'grad_clip': 0.5},  # lr and clip from transformer (D065)
+    'sandra_qwen': {'lr': 1.5e-4, 'utility_weight': 0.10, 'grad_clip': 0.5},  # lr and clip from qwen (D065)
 }
 
 # Calibrated IDM parameters used by simulations (D050, F034)
@@ -102,3 +102,9 @@ IDM_PARAMS_MD5 = {
     'calibrate_aa838f46_s20261127': 'af4672e5a261befea35b5e58a3a36f35',
     'calibrate_aa838f46_s20261128': 'b9d2d2dba273ecd0b8c3a5ab93092095',
 }
+
+# Diffusion and VADv2 (D066, D067)
+DIFFUSION_STEPS = 20  # DDPM noise schedule for the auxiliary denoising loss; inference uses the prior head only
+DIFFUSION_BETA = (1.0e-4, 0.02)  # linear schedule
+VADV2_VOCAB = 32  # quantiles of the development imitation targets at levels (i + 0.5) / 32
+AUX_LOSS_WEIGHT = 1.0  # weight of the denoising loss (Diffusion) and of the vocabulary cross-entropy (VADv2)
