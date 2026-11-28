@@ -7,7 +7,14 @@ import torch
 from dynamic_svo import constants as C
 from dynamic_svo import svo as V
 
-torch.set_default_dtype(torch.float64)
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _float64_default():
+    old = torch.get_default_dtype()
+    torch.set_default_dtype(torch.float64)
+    yield
+    torch.set_default_dtype(old)
 
 
 def _state(v=None, gap=None):

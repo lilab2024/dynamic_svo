@@ -23,4 +23,6 @@ class HistoryPolicy:
         if obs['step'] > 0:
             f = step_features(obs['v'], obs['gap'], obs['v_prev'])
             self.hist = torch.cat([self.hist[:, 1:], f[:, None, :]], dim=1)
+        if hasattr(self.model, 'act'):
+            return self.model.act(self.hist, obs['step'])
         return self.model(self.hist)

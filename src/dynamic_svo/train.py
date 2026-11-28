@@ -24,14 +24,14 @@ def _batch(samples, idx, device, dtype):
 
 
 def train(samples, arch, variant, seed, steps=C.TRAIN_STEPS, batch=C.TRAIN_BATCH, device='cpu',
-          dtype=torch.float32, log=None, log_every=100, hyper=None):
+          dtype=torch.float32, log=None, log_every=100, hyper=None, model_kwargs=None):
     log = log or (lambda msg: None)
     hp = dict(C.TRAIN_DEFAULTS[arch]) if hyper is None else dict(hyper)
     if hp.get('lr') is None or hp.get('grad_clip') is None:
         raise ValueError('missing default for ' + arch + '; fix it by the recorded pilot first (D036)')
     uw = 0.0 if variant == 'V0' else hp['utility_weight']
     seed_all(seed)
-    model = M.build(arch)
+    model = M.build(arch, **(model_kwargs or {}))
     if hasattr(model, 'prepare'):
         model.prepare(samples)
     model = model.to(device=device, dtype=dtype)

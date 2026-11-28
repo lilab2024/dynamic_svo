@@ -34,6 +34,10 @@ def new_run_dir(results_root, run_id):
     return path
 
 
+def model_state(model):
+    return model.save_state() if hasattr(model, 'save_state') else model.state_dict()
+
+
 def write_json_exclusive(path, obj):
     with open(path, 'x', encoding='utf-8', newline='') as fh:
         fh.write(json.dumps(obj, indent=2, sort_keys=True) + chr(10))
@@ -200,7 +204,7 @@ def _cli_train(a, loader, code_dir, intervals, expected_idm_md5):
         if a.variant != 'V0' and not info['diverged']:
             info['follower_grad_norm'] = TR.follower_gradient_norm(model, samples, a.variant, device=device)
         with open(os.path.join(run_dir, 'model.pt'), 'xb') as fh:
-            torch.save(model.state_dict(), fh)
+            torch.save(model_state(model), fh)
         write_json_exclusive(os.path.join(run_dir, 'train_log.json'), info)
     except Exception as e:
         log('FAILED: ' + type(e).__name__ + ': ' + str(e))

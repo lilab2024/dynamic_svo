@@ -48,7 +48,7 @@ def test_attnres_depth_weights_present():
 
 def test_unknown_architecture():
     with pytest.raises(ValueError):
-        M.build('qwen')
+        M.build('gpt_not_here')
 
 
 def test_vadv2_vocabulary_quantiles_and_aux():

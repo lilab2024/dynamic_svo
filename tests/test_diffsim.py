@@ -8,7 +8,14 @@ from dynamic_svo import constants as C
 from dynamic_svo import diffsim as T
 from dynamic_svo import sim as S
 
-torch.set_default_dtype(torch.float64)
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _float64_default():
+    old = torch.get_default_dtype()
+    torch.set_default_dtype(torch.float64)
+    yield
+    torch.set_default_dtype(old)
 P = {'v0': 12.0, 'T': 1.2, 's0': 2.0, 'a': 1.5, 'b': 2.0}
 
 

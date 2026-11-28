@@ -176,14 +176,94 @@ class VADv2Policy(nn.Module):
         return nn.functional.cross_entropy(self.logits(hist), idx)
 
 
+def load_qwen_backbone(model_dir=None, verify=True):
+    import hashlib
+    import os
+    model_dir = model_dir or os.path.join(os.path.expanduser('~'), *C.QWEN_DIR_PARTS)
+    if verify:
+        for name, want in C.QWEN_FILES_MD5.items():
+            h = hashlib.md5()
+            with open(os.path.join(model_dir, name), 'rb') as fh:
+                for chunk in iter(lambda: fh.read(16 * 1024 * 1024), b''):
+                    h.update(chunk)
+            if h.hexdigest() != want:
+                raise ValueError('md5 of ' + name + ' in ' + model_dir + ' is ' + h.hexdigest() + ', expected ' + want)
+    from transformers import AutoModel
+    return AutoModel.from_pretrained(model_dir, local_files_only=True, dtype=torch.float32)
+
+
+class QwenPolicy(nn.Module):
+    # Trainable projection of the history to input vectors, frozen backbone read every LLM_REFRESH_STEPS steps,
+    # trainable head on the held scene vector and the latest step (D027, D061, D070).
+    n_out = 1
+
+    def __init__(self, backbone=None, d=64):
+        super().__init__()
+        if backbone is None:
+            backbone = load_qwen_backbone()
+        for p in backbone.parameters():
+            p.requires_grad_(False)
+        self.backbone = backbone.eval()
+        H = backbone.config.hidden_size
+        self.proj = nn.Linear(C.N_FEATURES, H)
+        self.ctx = nn.Linear(H, d)
+        self.head = nn.Sequential(nn.Linear(d + C.N_FEATURES, d), nn.ReLU(), nn.Linear(d, self.n_out))
+        self._cache = None
+
+    def train(self, mode=True):
+        super().train(mode)
+        self.backbone.eval()
+        return self
+
+    def encode(self, hist):
+        out = self.backbone(inputs_embeds=self.proj(hist)).last_hidden_state[:, -1]
+        return self.ctx(out)
+
+    def _out(self, ctx, hist):
+        return self.head(torch.cat([ctx, hist[:, -1]], dim=-1))
+
+    def _to_accel(self, o):
+        return C.FEATURE_SCALE['accel'] * o.squeeze(-1)
+
+    def act(self, hist, step):
+        if step % C.LLM_REFRESH_STEPS == 0 or self._cache is None or self._cache.shape[0] != hist.shape[0]:
+            self._cache = self.encode(hist)
+        return self._to_accel(self._out(self._cache, hist))
+
+    def forward(self, hist):
+        self._cache = None
+        return self.act(hist, 0)
+
+    def save_state(self):
+        return {k: v for k, v in self.state_dict().items() if not k.startswith('backbone.')}
+
+
+class SanDRAQwenPolicy(QwenPolicy):
+    # Head over 5 driving decisions with fixed accelerations; action is the probability-weighted mean (D070).
+    n_out = len(C.SANDRA_DECISIONS)
+
+    def __init__(self, backbone=None, d=64):
+        super().__init__(backbone=backbone, d=d)
+        self.register_buffer('decisions', torch.tensor(C.SANDRA_DECISIONS))
+
+    def _to_accel(self, o):
+        return (torch.softmax(o, dim=-1) * self.decisions.to(o.dtype)).sum(-1)
+
+    def aux_loss(self, hist, target):
+        logits = self._out(self.encode(hist), hist)
+        idx = (target[:, None].to(self.decisions.dtype) - self.decisions[None, :]).abs().argmin(dim=1)
+        return nn.functional.cross_entropy(logits, idx)
+
+
 ARCHITECTURES = {'lstm': LSTMPolicy, 'tcn': TCNPolicy, 'mamba': MambaPolicy, 'transformer': TransformerPolicy,
-                 'transformer_attnres': TransformerAttnResPolicy, 'diffusion': DiffusionPolicy, 'vadv2': VADv2Policy}
+                 'transformer_attnres': TransformerAttnResPolicy, 'diffusion': DiffusionPolicy, 'vadv2': VADv2Policy,
+                 'qwen': QwenPolicy, 'sandra_qwen': SanDRAQwenPolicy}
 
 
-def build(arch):
+def build(arch, **kwargs):
     if arch not in ARCHITECTURES:
         raise ValueError('architecture not implemented yet: ' + str(arch))
-    return ARCHITECTURES[arch]()
+    return ARCHITECTURES[arch](**kwargs)
 
 
 def n_params(model):

@@ -120,3 +120,4 @@ QWEN_FILES_MD5 = {
 }
 QWEN_HIDDEN = 896
 QWEN_LAYERS = 24
+SANDRA_DECISIONS = (-3.0, -1.0, 0.0, 1.0, 2.0)  # hard brake, brake, keep, accelerate, hard accelerate in m/s2 (D070)
