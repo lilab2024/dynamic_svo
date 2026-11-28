@@ -108,3 +108,15 @@ DIFFUSION_STEPS = 20  # DDPM noise schedule for the auxiliary denoising loss; in
 DIFFUSION_BETA = (1.0e-4, 0.02)  # linear schedule
 VADV2_VOCAB = 32  # quantiles of the development imitation targets at levels (i + 0.5) / 32
 AUX_LOSS_WEIGHT = 1.0  # weight of the denoising loss (Diffusion) and of the vocabulary cross-entropy (VADv2)
+
+# Qwen backbone (D027, D033, D069, F039); folder under the user home, outside Drive and the repository
+QWEN_REPO = 'Qwen/Qwen2.5-0.5B-Instruct'
+QWEN_REVISION = '7ae557604adf67be50417f59c2c2f167def9a775'
+QWEN_DIR_PARTS = ('models', 'Qwen2.5-0.5B-Instruct', '7ae557604adf67be50417f59c2c2f167def9a775')
+QWEN_FILES_MD5 = {
+    'config.json': 'a62ac05c757ee79795b920ce02a7fd04',
+    'model.safetensors': '26d4db719571b321952bf4920e319dcc',
+    'LICENSE': '0b19e609b901d29b7a3b908e80e81314',
+}
+QWEN_HIDDEN = 896
+QWEN_LAYERS = 24

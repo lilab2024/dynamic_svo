@@ -84,3 +84,12 @@ def test_new_defaults():
     assert C.TRAIN_DEFAULTS['vadv2'] == {'lr': 4.0e-4, 'utility_weight': 0.15, 'grad_clip': 0.5}
     assert C.TRAIN_DEFAULTS['sandra_qwen'] == {'lr': 1.5e-4, 'utility_weight': 0.10, 'grad_clip': 0.5}
     assert (C.DIFFUSION_STEPS, C.DIFFUSION_BETA, C.VADV2_VOCAB, C.AUX_LOSS_WEIGHT) == (20, (1.0e-4, 0.02), 32, 1.0)
+
+
+def test_qwen_constants():
+    from dynamic_svo import constants as C
+    assert C.QWEN_REPO == 'Qwen/Qwen2.5-0.5B-Instruct' and C.QWEN_REVISION == '7ae557604adf67be50417f59c2c2f167def9a775'
+    assert C.QWEN_DIR_PARTS[-1] == C.QWEN_REVISION and (C.QWEN_HIDDEN, C.QWEN_LAYERS) == (896, 24)
+    assert C.QWEN_FILES_MD5 == {'config.json': 'a62ac05c757ee79795b920ce02a7fd04',
+                                'model.safetensors': '26d4db719571b321952bf4920e319dcc',
+                                'LICENSE': '0b19e609b901d29b7a3b908e80e81314'}
