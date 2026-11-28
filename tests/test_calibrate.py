@@ -123,6 +123,6 @@ def test_regimes_of_development_set():
 
 
 def test_calibration_constants():
-    assert C.CAL_SEGMENT_S == 60.0 and C.CAL_SEED == 20261127
-    assert (C.CAL_MAXITER, C.CAL_POPSIZE, C.CAL_TOL) == (1000, 15, 0.01)
+    assert C.CAL_SEGMENT_S == 60.0 and C.CAL_SEED == 20261127 and C.CAL_SEED_DIAGNOSTIC == 20261128
+    assert (C.CAL_MAXITER, C.CAL_POPSIZE, C.CAL_TOL) == (1000, 15, 0.0001)
     assert K.PARAM_NAMES == ('v0', 'T', 's0', 'a', 'b')
