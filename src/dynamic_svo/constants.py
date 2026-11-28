@@ -61,3 +61,14 @@ CAL_SEED_DIAGNOSTIC = 20261128  # second seed, diagnostic only (D049)
 CAL_MAXITER = 1000  # scipy differential_evolution defaults, vectorised population
 CAL_POPSIZE = 15
 CAL_TOL = 0.0001  # revision 6 (D049); was 0.01
+
+# SVO utility (analysis_plan.md section 3.2; D052 to D055)
+VARIANTS = ('V0', 'V1', 'V2', 'V3', 'V4', 'V5')  # D023
+FRONT_PAIR_RANKS = (1, 2, 3)  # ego-L1, L1-L2, L2-L3 (D052)
+REAR_PAIR_RANKS = (1, 2)  # ego-F1, F1-F2 (D052); weights 1/rank normalised (D053)
+SVO_SPEED_FLOOR = 1.0  # m/s, floor of every speed used as a denominator (D054)
+SVO_SPACING_FLOOR = 0.1  # m, floor of spacings in the phi ratio (D054)
+UTILITY_CLIP = 25.0  # clip of the per-step loss -u (D054)
+REWARD_HEADWAY_S = 1.5  # s, desired time headway in the ego reward (original manuscript)
+PHI_NEUTRAL = 0.7853981633974483  # pi/4 when the phi denominator falls below the spacing floor
+ROLLOUT_STEPS = 50  # D030: 5 s at 0.1 s
