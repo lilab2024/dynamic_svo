@@ -1,0 +1,41 @@
+# Pre-registered constants (docs/analysis_plan.md, revision 4).
+# Decision (D) and fact (F) numbers refer to the private project notes.
+
+RING_LENGTH_M = 260.0  # F014: track circumference at the vehicle center line
+RAW_HZ = 30  # F012
+SIM_DT_S = 0.1  # D029
+DECIMATION = 3  # 30 Hz to 10 Hz
+
+DEV_SET = ('A', 'C', 'E', 'G')  # D016
+TEST_SET = ('B', 'D', 'H')  # D016, locked until the frozen test run
+UNUSED = ('F',)  # D016
+
+INSTRUCTION = {'A': 'I', 'B': 'I', 'C': 'I', 'D': 'I', 'E': 'I', 'F': 'II', 'G': 'II', 'H': 'II'}  # F014
+
+# D019: half-open usable intervals [start, end) in seconds
+USABLE_INTERVAL_S = {
+    'A': (30.0, 406.0),
+    'C': (30.0, 378.0),
+    'E': (30.0, 323.0),
+    'G': (30.0, 312.0),
+    'B': (30.0, 432.0),
+    'D': (30.0, 470.0),
+    'H': (30.0, 191.0),
+}
+
+# F011: md5 of the raw files expX.csv
+DATA_MD5 = {
+    'A': 'aecb467e4eb7a9594ff71c0110d1b883',
+    'B': 'e1ead0e0226ddae248088116100a44fa',
+    'C': '44248b8762c20ef0c63519b61be35766',
+    'D': 'ee619b24fe76102c36411f4852b34444',
+    'E': '87184d0bd70e78d1fdfe2d8135d19397',
+    'F': 'd8c8482f1cd133d809b6244d6cc1ee13',
+    'G': '006b4c6438a10b6fe32919d446d472a6',
+    'H': 'f7e9116f6eac79799e7078063d37b654',
+}
+
+WINDOW_LENGTH_S = 60.0  # D020
+WINDOW_STRIDE_S = 30.0  # D020
+N_LEADERS_DEFAULT = 3  # D020
+N_FOLLOWERS_DEFAULT = 5  # D020
