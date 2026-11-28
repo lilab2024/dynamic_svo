@@ -94,3 +94,11 @@ TRAIN_DEFAULTS = {
     'vadv2': {'lr': None, 'utility_weight': 0.15, 'grad_clip': None},
     'sandra_qwen': {'lr': None, 'utility_weight': 0.10, 'grad_clip': None},
 }
+
+# Calibrated IDM parameters used by simulations (D050, F034)
+IDM_PARAMS_RUN = 'calibrate_aa838f46_s20261127'
+IDM_PARAMS_RUN_DIAGNOSTIC = 'calibrate_aa838f46_s20261128'
+IDM_PARAMS_MD5 = {
+    'calibrate_aa838f46_s20261127': 'af4672e5a261befea35b5e58a3a36f35',
+    'calibrate_aa838f46_s20261128': 'b9d2d2dba273ecd0b8c3a5ab93092095',
+}

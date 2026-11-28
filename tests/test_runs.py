@@ -121,3 +121,41 @@ def test_cli_refuses_dirty_tree_and_runs_when_clean(repo, tmp_path):
     rc = RN.cli(['calibrate', '--data-dir', 'unused', '--results-root', results, '--run-id', 'r1'],
                 loader=_loader_factory([]), code_dir=repo, intervals=SMALL)
     assert rc == 3
+
+
+def test_cli_train_checks_params_and_writes_outputs(repo, tmp_path):
+    import hashlib
+    import sys
+    sys.path.insert(0, os.path.dirname(__file__))
+    import test_training as TT
+    results = str(tmp_path / 'results')
+    os.makedirs(os.path.join(results, 'calib'))
+    p = os.path.join(results, 'calib', 'idm_params.json')
+    with open(p, 'w', encoding='utf-8') as fh:
+        json.dump(TT._params(), fh)
+    with open(p, 'rb') as fh:
+        md5 = hashlib.md5(fh.read()).hexdigest()
+    small = {'A': (30.0, 45.0), 'C': (30.0, 45.0), 'E': (30.0, 45.0), 'G': (30.0, 45.0)}
+    base = ['train', '--data-dir', 'unused', '--results-root', results, '--idm-run', 'calib', '--arch', 'lstm',
+            '--variant', 'V4', '--seed', '1', '--steps', '2', '--batch', '4', '--device', 'cpu']
+    rc = RN.cli(base + ['--run-id', 't0'], loader=TT._loader, code_dir=repo, intervals=small, expected_idm_md5='0' * 32)
+    assert rc == 4 and not os.path.exists(os.path.join(results, 't0'))
+    rc = RN.cli(base + ['--run-id', 't1'], loader=TT._loader, code_dir=repo, intervals=small, expected_idm_md5=md5)
+    assert rc == 0
+    names = sorted(os.listdir(os.path.join(results, 't1')))
+    assert names == ['finished.json', 'model.pt', 'provenance.json', 'run.log', 'train_log.json']
+    with open(os.path.join(results, 't1', 'provenance.json'), encoding='utf-8') as fh:
+        prov = json.load(fh)
+    assert prov['settings']['idm_params_md5'] == md5 and prov['settings']['variant'] == 'V4'
+    with open(os.path.join(results, 't1', 'train_log.json'), encoding='utf-8') as fh:
+        info = json.load(fh)
+    assert info['follower_grad_norm'] > 0 and info['diverged'] is False
+    rc = RN.cli(base + ['--run-id', 't1'], loader=TT._loader, code_dir=repo, intervals=small, expected_idm_md5=md5)
+    assert rc == 3
+
+
+def test_idm_params_constants():
+    from dynamic_svo import constants as C
+    assert C.IDM_PARAMS_RUN == 'calibrate_aa838f46_s20261127'
+    assert C.IDM_PARAMS_MD5 == {'calibrate_aa838f46_s20261127': 'af4672e5a261befea35b5e58a3a36f35',
+                                'calibrate_aa838f46_s20261128': 'b9d2d2dba273ecd0b8c3a5ab93092095'}
