@@ -72,3 +72,25 @@ UTILITY_CLIP = 25.0  # clip of the per-step loss -u (D054)
 REWARD_HEADWAY_S = 1.5  # s, desired time headway in the ego reward (original manuscript)
 PHI_NEUTRAL = 0.7853981633974483  # pi/4 when the phi denominator falls below the spacing floor
 ROLLOUT_STEPS = 50  # D030: 5 s at 0.1 s
+
+# Controller inputs and training (analysis_plan.md sections 3.7 and 3.8; D057 to D061)
+HISTORY_STEPS = 30  # 3 s at 0.1 s (D057)
+SAMPLE_STRIDE_STEPS = 10  # one training start per second (D058)
+TRAIN_FOLLOWERS = 2  # followers simulated in training rollouts; F3 to F5 cannot affect the utility (D058)
+TRAIN_STEPS = 5000  # optimiser steps per run (D059)
+TRAIN_BATCH = 32  # samples per step (D059)
+FEATURE_SCALE = {'speed': 10.0, 'gap': 20.0, 'accel': 3.0}  # fixed input scaling (D060)
+N_FEATURES = 12  # 6 speeds, 5 gaps, previous ego acceleration
+LLM_REFRESH_STEPS = 10  # Qwen backbones read the scene every 1 s in training and evaluation (D061)
+# Original defaults (new_phi_constants.py): learning rate, utility weight, gradient clip, imitation weight 1.0
+TRAIN_DEFAULTS = {
+    'lstm': {'lr': 5.0e-4, 'utility_weight': 0.10, 'grad_clip': 1.0},
+    'tcn': {'lr': 6.0e-4, 'utility_weight': 0.20, 'grad_clip': 0.5},
+    'mamba': {'lr': 3.0e-4, 'utility_weight': 0.30, 'grad_clip': 0.5},
+    'transformer': {'lr': 4.0e-4, 'utility_weight': 0.10, 'grad_clip': 0.5},
+    'transformer_attnres': {'lr': 4.0e-4, 'utility_weight': 0.10, 'grad_clip': 0.5},
+    'diffusion': {'lr': 3.0e-4, 'utility_weight': 0.15, 'grad_clip': 0.5},
+    'qwen': {'lr': 1.5e-4, 'utility_weight': 0.10, 'grad_clip': 0.5},
+    'vadv2': {'lr': None, 'utility_weight': 0.15, 'grad_clip': None},
+    'sandra_qwen': {'lr': None, 'utility_weight': 0.10, 'grad_clip': None},
+}
