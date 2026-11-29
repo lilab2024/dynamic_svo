@@ -132,3 +132,6 @@ STEP_ROUND = 500
 MIN_TRAIN_STEPS = 2000
 LLM_ARCHS = ('qwen', 'sandra_qwen')
 
+# Architectures in the formal study (D075; D022 revised after the timing trial F043, before any evaluation)
+LEARNED_ARCHS = ('lstm', 'tcn', 'transformer', 'diffusion', 'vadv2', 'qwen', 'sandra_qwen')
+DROPPED_ARCHS = ('mamba', 'transformer_attnres')  # code kept, not trained in the study

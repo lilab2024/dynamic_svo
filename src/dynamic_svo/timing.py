@@ -22,7 +22,7 @@ def choose_parallel(by_k, mem_cap_mb=C.GPU_MEM_CAP_MB):
 def projected_hours(sec_per_step, speedup, seeds, steps):
     # sec_per_step: {(arch, 'V4'): s, (arch, 'V0'): s} for every architecture; speedup: {'light': f, 'llm': f}
     total = 0.0
-    for arch in C.TRAIN_DEFAULTS:
+    for arch in C.LEARNED_ARCHS:
         per_seed = sec_per_step[(arch, 'V0')] + len(UTILITY_VARIANTS) * sec_per_step[(arch, 'V4')]
         total += per_seed * steps * seeds / speedup[group(arch)]
     return total / 3600.0
