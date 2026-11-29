@@ -1,6 +1,6 @@
 # Analysis plan (pre-registration) - dynamic_svo
 
-Status: all sections are fixed except the items marked as open (revision 14). Every other section is filled in during stage 3 and committed before any result it governs is computed. Every revision is a separate commit that states which results had been seen before the revision. Decision numbers refer to _private/notes/decisions.md.
+Status: all sections are fixed except the items marked as open (revision 15). Every other section is filled in during stage 3 and committed before any result it governs is computed. Every revision is a separate commit that states which results had been seen before the revision. Decision numbers refer to _private/notes/decisions.md.
 
 ## 1. Research questions and hypotheses
 
@@ -98,7 +98,7 @@ Safety and efficiency (sections 6.4 and 6.5) are reported for every controller; 
 
 7.3 Seeds. For each scenario the metric is first averaged over the seeds of a variant; the bootstrap then resamples scenario clusters.
 
-7.4 Failed runs. A training run that diverges (for example a NaN loss) is recorded as failed and is not replaced by a new seed; the variant is evaluated on its remaining seeds and the number of failures is reported.
+7.4 Failed runs. A training run that diverges (for example a NaN loss) is recorded as failed and is not replaced by a new seed; the variant is evaluated on its remaining seeds and the number of failures is reported. A run stopped by a technical fault (an exception, a lost process or a power cut, with no divergence) is restarted with the same seed under a new run id, at most three attempts in total; all attempts are reported (D078).
 
 7.5 Frozen test run. The test set is run once, after all code and configuration have been committed.
 
@@ -107,6 +107,8 @@ Safety and efficiency (sections 6.4 and 6.5) are reported for every controller; 
 8.1 Seed rule (D026). All learned architectures and variants use the same number of training seeds. Before the formal runs a timing trial (no metric output) projects the total GPU time of all formal training runs; if the projection is at most 72 GPU-hours, 5 seeds are used, otherwise 3. The projection and the resulting seed count are committed before the formal runs start. GPU time is the wall-clock time during which the one GPU runs the jobs; several jobs may share it (D071). Timing trial (D072): every architecture runs V4 and V0 for 50 steps alone, and LSTM and Qwen run V4 with 1, 2, 4, 6 and 8 concurrent jobs; only seconds per step and reserved GPU memory are recorded. For each group (Qwen-family and all others) the number of concurrent jobs is the candidate with the highest aggregate throughput whose total reserved memory is at most 20 GB, and the speed-up is its throughput relative to one job. Projection: sum over architectures of (seconds per step of V0 plus 5 times that of V4) times steps times seeds divided by the group speed-up. If the projection with 3 seeds exceeds 336 h (14 days), the number of training steps of every run is reduced uniformly to the largest multiple of 500 that fits, with at least 2000 steps; if even 2000 steps do not fit, the author decides before any formal run (D073). Result (F043, D076): small networks run 6 concurrent jobs with a speed-up of 3.70; Qwen-family jobs run one at a time (two jobs need 25.2 GB); projection 192.9 h with 5 seeds and 115.7 h with 3 seeds at 5000 steps; the formal study therefore uses 3 seeds (0, 1, 2) and 5000 steps.
 
 8.2 Uncertainty (D032). All comparisons are paired by scenario. 95 percent confidence intervals come from a bootstrap that resamples clusters of (experiment, window). Comparison families: every variant against the all-human baseline; V4 and V5 against V0 to V3 with Holm correction. Variation across seeds is reported separately. The bootstrap uses 10000 resamples with seed 20261127. Holm families are formed within each architecture: 8 comparisons, V4 and V5 each against V0, V1, V2 and V3 (D038). Consistency across architectures is described by H4.
+
+8.3 Execution (D078). The 126 formal training runs (7 architectures x 6 variants x seeds 0, 1, 2, 5000 steps) run from a git worktree checked out at one fixed commit outside Drive, so that later commits cannot change them. Small networks run first with up to 6 concurrent jobs, then the Qwen-family runs one at a time, each only when at least 15 GB of GPU memory is free. A run refused before it starts (dirty tree, wrong fingerprint) stops the whole schedule.
 
 ## 9. Mapping of reviewer comments to analyses
 
@@ -128,3 +130,4 @@ R1.1 lane influence: single-lane ring; discussed as a limitation. R1.2 platoon s
 - Revision 12 (2026-11-28): section 3.7 SanDRA-Qwen decisions and auxiliary loss, Qwen head inputs fixed (D070). Results seen before this revision: as for revision 11; no controller evaluation, baseline or metric result.
 - Revision 13 (2026-11-28): section 8.1 GPU time definition, timing trial and 14-day ceiling fixed (D071 to D073). Results seen before this revision: as for revision 12, including the single-job LSTM timing of F036 (about 1.1 s per step); no controller evaluation, baseline or metric result.
 - Revision 14 (2026-11-28): sections 1 (H4), 3.1 (seven architectures) and 8.1 (seed count) fixed (D075, D076). Results seen before this revision: the timing trial F043 (seconds per step, reserved memory and training loss only); no controller evaluation, baseline or metric result.
+- Revision 15 (2026-11-28): sections 7.4 (technical faults) and 8.3 (execution) fixed (D078). Results seen before this revision: as for revision 14; no controller evaluation, baseline or metric result.

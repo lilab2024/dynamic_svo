@@ -92,10 +92,10 @@ def run_calibration(run_dir, loader, intervals=None, seed=C.CAL_SEED, maxiter=C.
 
 def cli(argv, loader=None, code_dir=None, intervals=None, expected_idm_md5=None):
     ap = argparse.ArgumentParser(prog='dynamic_svo')
-    ap.add_argument('task', choices=['calibrate', 'train'])
+    ap.add_argument('task', choices=['calibrate', 'train', 'study'])
     ap.add_argument('--data-dir', required=True)
     ap.add_argument('--results-root', required=True)
-    ap.add_argument('--run-id', required=True)
+    ap.add_argument('--run-id', default=None)
     ap.add_argument('--seed', type=int, default=None)
     ap.add_argument('--maxiter', type=int, default=C.CAL_MAXITER)
     ap.add_argument('--popsize', type=int, default=C.CAL_POPSIZE)
@@ -106,11 +106,21 @@ def cli(argv, loader=None, code_dir=None, intervals=None, expected_idm_md5=None)
     ap.add_argument('--batch', type=int, default=C.TRAIN_BATCH)
     ap.add_argument('--device', default='cuda')
     ap.add_argument('--idm-run', default=C.IDM_PARAMS_RUN)
+    ap.add_argument('--study-id', default=None)
+    ap.add_argument('--light-parallel', type=int, default=6)
+    ap.add_argument('--llm-parallel', type=int, default=1)
+    ap.add_argument('--min-free-mb', type=int, default=15000)
+    ap.add_argument('--poll-s', type=int, default=30)
     a = ap.parse_args(argv)
     if a.seed is None:
         a.seed = C.CAL_SEED if a.task == 'calibrate' else 0
+    if a.task in ('calibrate', 'train') and not a.run_id:
+        print('REFUSED: --run-id is required for ' + a.task)
+        return 5
     if a.task == 'train':
         return _cli_train(a, loader, code_dir, intervals, expected_idm_md5)
+    if a.task == 'study':
+        return _cli_study(a, code_dir)
     code_dir = code_dir or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     state = PV.working_tree_state(code_dir)
     if not state['clean']:
@@ -216,4 +226,88 @@ def _cli_train(a, loader, code_dir, intervals, expected_idm_md5):
     write_json_exclusive(os.path.join(run_dir, 'finished.json'), {'finished_utc': PV.utc_now(), 'elapsed_s': round(time.time() - t0, 1),
                                                                  'diverged': info['diverged'], 'n_samples': int(samples['hist'].shape[0]),
                                                                  'n_params': info.get('n_params')})
+    return 0
+
+
+def parse_free_mb(text):
+    vals = [int(x.strip()) for x in text.strip().splitlines() if x.strip().isdigit()]
+    return min(vals) if vals else None
+
+
+def _cli_study(a, code_dir):
+    import subprocess
+    import sys
+
+    from . import study as ST
+
+    code_dir = code_dir or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    state = PV.working_tree_state(code_dir)
+    if not state['clean']:
+        print('REFUSED: working tree not clean; modified', state['modified'], 'untracked', state['untracked'])
+        return 2
+    head8 = state['commit'][:8]
+    study_id = a.study_id or ('study_' + head8)
+    study_dir = os.path.join(a.results_root, study_id)
+    os.makedirs(study_dir, exist_ok=True)
+    launch_dir = os.path.join(a.results_root, '_launcher')
+    os.makedirs(launch_dir, exist_ok=True)
+    log_path = os.path.join(study_dir, 'study.log')
+    prov_path = os.path.join(study_dir, 'provenance_' + PV.utc_now().replace(':', '') + '.json')
+    settings = {'study_id': study_id, 'steps': a.steps, 'parallel': {'light': a.light_parallel, 'llm': a.llm_parallel},
+                'min_free_mb': a.min_free_mb, 'archs': list(C.LEARNED_ARCHS), 'variants': list(C.VARIANTS), 'seeds': [0, 1, 2],
+                'code_dir': code_dir}
+    write_json_exclusive(prov_path, PV.collect(code_dir, 'study', settings, {}))
+
+    def log(msg):
+        line = PV.utc_now() + ' ' + msg
+        with open(log_path, 'a', encoding='utf-8', newline='') as fh:
+            fh.write(line + chr(10))
+        print(line, flush=True)
+
+    env = dict(os.environ)
+    env.update({'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONUNBUFFERED': '1'})
+    flags = getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0) | getattr(subprocess, 'DETACHED_PROCESS', 0)
+    script = os.path.join(code_dir, 'scripts', 'dynamic_svo_run.py')
+
+    def launch(job, rid):
+        cmd = [sys.executable, script, 'train', '--data-dir', a.data_dir, '--results-root', a.results_root, '--run-id', rid,
+               '--arch', job['arch'], '--variant', job['variant'], '--seed', str(job['seed']), '--steps', str(a.steps),
+               '--device', 'cuda', '--idm-run', a.idm_run]
+        with open(os.path.join(launch_dir, rid + '.log'), 'x', encoding='utf-8') as logf:
+            proc = subprocess.Popen(cmd, cwd=code_dir, env=env, stdout=logf, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, creationflags=flags, close_fds=True)
+        with open(os.path.join(launch_dir, rid + '.pid'), 'w', encoding='utf-8') as fh:
+            fh.write(str(proc.pid) + chr(10))
+
+    def is_alive(rid):
+        p = os.path.join(launch_dir, rid + '.pid')
+        if not os.path.isfile(p):
+            return False
+        try:
+            import psutil
+            with open(p, encoding='utf-8') as fh:
+                pid = int(fh.read().strip())
+            if not psutil.pid_exists(pid):
+                return False
+            proc = psutil.Process(pid)
+            return proc.status() != psutil.STATUS_ZOMBIE and any(rid in part for part in proc.cmdline())
+        except Exception:
+            return False
+
+    def free_mb():
+        try:
+            r = subprocess.run(['nvidia-smi', '--query-gpu=memory.free', '--format=csv,noheader,nounits'],
+                               capture_output=True, text=True, timeout=30)
+            return parse_free_mb(r.stdout)
+        except Exception:
+            return None
+
+    def was_launched(rid):
+        return os.path.isfile(os.path.join(launch_dir, rid + '.log'))
+
+    jobs = ST.job_list(head8)
+    log('study %s start: %d jobs from commit %s in %s' % (study_id, len(jobs), state['commit'], code_dir))
+    ST.run_study(jobs, a.results_root, launch, is_alive, free_mb, log,
+                 parallel={'light': a.light_parallel, 'llm': a.llm_parallel}, min_free_mb=a.min_free_mb,
+                 poll_s=a.poll_s, status_path=os.path.join(study_dir, 'study_status.json'), was_launched=was_launched)
     return 0
