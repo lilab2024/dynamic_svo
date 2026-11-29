@@ -23,6 +23,7 @@ def repo(tmp_path):
     (r / 'src').mkdir(parents=True)
     (r / 'src' / 'a.py').write_bytes(b'x = 1' + bytes([10]))
     (r / '.gitignore').write_bytes(b'__pycache__/' + bytes([10]))
+    (r / '.gitattributes').write_bytes(b'* text=auto eol=lf' + bytes([10]))
     _git(r, 'init', '-q', '-b', 'main')
     _git(r, 'add', '-A')
     _git(r, 'commit', '-q', '-m', 'init')
@@ -159,3 +160,13 @@ def test_idm_params_constants():
     assert C.IDM_PARAMS_RUN == 'calibrate_aa838f46_s20261127'
     assert C.IDM_PARAMS_MD5 == {'calibrate_aa838f46_s20261127': 'af4672e5a261befea35b5e58a3a36f35',
                                 'calibrate_aa838f46_s20261128': 'b9d2d2dba273ecd0b8c3a5ab93092095'}
+
+
+def test_working_tree_state_in_a_git_worktree(repo, tmp_path):
+    wt = str(tmp_path / 'wt')
+    subprocess.run(['git', 'worktree', 'add', '--detach', wt, 'HEAD'], cwd=repo, check=True, capture_output=True, text=True,
+                   env={k: v for k, v in os.environ.items() if k != 'GIT_INDEX_FILE'})
+    assert os.path.isfile(os.path.join(wt, '.git'))
+    st = PV.working_tree_state(wt)
+    assert st['clean'] and st['untracked'] == [] and st['commit'] == PV.working_tree_state(repo)['commit'], st
+

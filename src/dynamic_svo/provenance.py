@@ -35,7 +35,7 @@ def working_tree_state(code_dir):
     for dp, dn, fn in os.walk(code_dir):
         dn[:] = [d for d in dn if d not in IGNORED_DIRS]
         for f in fn:
-            if f.endswith('.pyc'):
+            if f.endswith('.pyc') or f == '.git':
                 continue
             rel = os.path.relpath(os.path.join(dp, f), code_dir).replace(os.sep, '/')
             present.add(rel)
