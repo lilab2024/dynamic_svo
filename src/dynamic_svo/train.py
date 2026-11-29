@@ -39,6 +39,8 @@ def train(samples, arch, variant, seed, steps=C.TRAIN_STEPS, batch=C.TRAIN_BATCH
     gen = torch.Generator().manual_seed(seed)
     n = samples['hist'].shape[0]
     hist_log = []
+    if str(device).startswith('cuda'):
+        torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
     for step in range(1, steps + 1):
         idx = torch.randint(0, n, (batch,), generator=gen)
@@ -63,11 +65,15 @@ def train(samples, arch, variant, seed, steps=C.TRAIN_STEPS, batch=C.TRAIN_BATCH
             log('step %d: non-finite loss, run diverged' % step)
             return model, {'diverged': True, 'step': step, 'history': hist_log}
         if step % log_every == 0 or step == 1 or step == steps:
-            rec = {'step': step, 'loss': float(loss), 'imit': float(l_imit), 'util': float(l_util), 'aux': float(l_aux), 'grad_norm': gnorm, **diag}
+            rec = {'step': step, 'loss': float(loss), 'imit': float(l_imit), 'util': float(l_util), 'aux': float(l_aux), 'grad_norm': gnorm,
+                   't': round(time.time() - t0, 3), **diag}
             hist_log.append(rec)
             log('step %d loss %.4f imit %.4f util %.4f grad %.3f %.1f s' % (step, rec['loss'], rec['imit'], rec['util'], gnorm, time.time() - t0))
+    sec_per_step = (hist_log[-1]['t'] - hist_log[0]['t']) / (steps - 1) if steps > 1 else None
+    peak = torch.cuda.max_memory_reserved() / 2 ** 20 if str(device).startswith('cuda') else None
     return model, {'diverged': False, 'step': steps, 'history': hist_log, 'n_params': M.n_params(model),
-                   'elapsed_s': round(time.time() - t0, 1), 'hyper': hp, 'utility_weight_used': uw}
+                   'elapsed_s': round(time.time() - t0, 1), 'hyper': hp, 'utility_weight_used': uw,
+                   'sec_per_step': sec_per_step, 'peak_mem_mb': peak}
 
 
 def follower_gradient_norm(model, samples, variant, n=16, device='cpu', dtype=torch.float32):

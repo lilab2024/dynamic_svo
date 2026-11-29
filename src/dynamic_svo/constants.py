@@ -121,3 +121,14 @@ QWEN_FILES_MD5 = {
 QWEN_HIDDEN = 896
 QWEN_LAYERS = 24
 SANDRA_DECISIONS = (-3.0, -1.0, 0.0, 1.0, 2.0)  # hard brake, brake, keep, accelerate, hard accelerate in m/s2 (D070)
+
+# Timing trial and budget rule (D026, D071 to D073; analysis_plan.md section 8.1)
+TIMING_STEPS = 50  # steps per timing run; only time and memory are recorded
+PARALLEL_CANDIDATES = (1, 2, 4, 6, 8)  # concurrent jobs on the one GPU
+GPU_MEM_CAP_MB = 20480  # total reserved memory allowed for concurrent jobs
+BUDGET_HOURS_5_SEEDS = 72.0  # projected GPU wall-clock hours at or below which 5 seeds are used
+WALL_CAP_HOURS = 336.0  # 14 days: ceiling for 3 seeds; above it the training steps are reduced uniformly
+STEP_ROUND = 500
+MIN_TRAIN_STEPS = 2000
+LLM_ARCHS = ('qwen', 'sandra_qwen')
+

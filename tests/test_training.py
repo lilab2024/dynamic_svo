@@ -153,3 +153,10 @@ def test_diffusion_trains_with_aux_loss(samples):
     r = info['history'][-1]
     assert not info['diverged'] and r['aux'] > 0
     assert math.isclose(r['loss'], r['imit'] + 0.15 * r['util'] + 1.0 * r['aux'], rel_tol=1e-5)
+
+
+def test_timing_fields_recorded(samples):
+    _, info = TR.train(samples, 'lstm', 'V0', seed=1, steps=3, batch=4)
+    assert info['sec_per_step'] is not None and info['sec_per_step'] > 0
+    assert info['peak_mem_mb'] is None
+    assert all('t' in r for r in info['history'])
