@@ -92,7 +92,7 @@ def run_calibration(run_dir, loader, intervals=None, seed=C.CAL_SEED, maxiter=C.
 
 def cli(argv, loader=None, code_dir=None, intervals=None, expected_idm_md5=None, model_kwargs=None):
     ap = argparse.ArgumentParser(prog='dynamic_svo')
-    ap.add_argument('task', choices=['calibrate', 'train', 'study', 'evaluate'])
+    ap.add_argument('task', choices=['calibrate', 'train', 'study', 'evaluate', 'summarize'])
     ap.add_argument('--data-dir', required=True)
     ap.add_argument('--results-root', required=True)
     ap.add_argument('--run-id', default=None)
@@ -115,16 +115,19 @@ def cli(argv, loader=None, code_dir=None, intervals=None, expected_idm_md5=None,
     ap.add_argument('--targets', default='')
     ap.add_argument('--chunk', type=int, default=256)
     ap.add_argument('--i-confirm-frozen-test-run', action='store_true')
+    ap.add_argument('--eval-runs', default='')
     a = ap.parse_args(argv)
     if a.seed is None:
         a.seed = C.CAL_SEED if a.task == 'calibrate' else 0
-    if a.task in ('calibrate', 'train', 'evaluate') and not a.run_id:
+    if a.task in ('calibrate', 'train', 'evaluate', 'summarize') and not a.run_id:
         print('REFUSED: --run-id is required for ' + a.task)
         return 5
     if a.task == 'train':
         return _cli_train(a, loader, code_dir, intervals, expected_idm_md5)
     if a.task == 'study':
         return _cli_study(a, code_dir)
+    if a.task == 'summarize':
+        return _cli_summarize(a, code_dir)
     if a.task == 'evaluate':
         return _cli_evaluate(a, loader, code_dir, intervals, expected_idm_md5, model_kwargs)
     code_dir = code_dir or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -400,4 +403,32 @@ def _cli_evaluate(a, loader, code_dir, intervals, expected_idm_md5, model_kwargs
         return 1
     write_json_exclusive(os.path.join(run_dir, 'finished.json'), {'finished_utc': PV.utc_now(), 'elapsed_s': round(time.time() - t0, 1),
                                                                  'targets': summary})
+    return 0
+
+
+def _cli_summarize(a, code_dir):
+    from . import summary as SU
+
+    code_dir = code_dir or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    state = PV.working_tree_state(code_dir)
+    if not state['clean']:
+        print('REFUSED: working tree not clean; modified', state['modified'], 'untracked', state['untracked'])
+        return 2
+    runs = [r for r in a.eval_runs.split(',') if r]
+    dirs = [os.path.join(a.results_root, r) for r in runs]
+    missing = [d for d in dirs if not os.path.isfile(os.path.join(d, 'finished.json'))]
+    if not runs or missing:
+        print('REFUSED: evaluation runs missing or unfinished:', missing or 'none given')
+        return 5
+    try:
+        run_dir = new_run_dir(a.results_root, a.run_id)
+    except FileExistsError:
+        print('REFUSED: run folder already exists:', os.path.join(a.results_root, a.run_id))
+        return 3
+    write_json_exclusive(os.path.join(run_dir, 'provenance.json'), PV.collect(code_dir, a.task, {'eval_runs': runs}, {}))
+    data, cluster_of = SU.collect(dirs)
+    res = SU.summarize(data, cluster_of)
+    write_json_exclusive(os.path.join(run_dir, 'summary.json'), res)
+    write_json_exclusive(os.path.join(run_dir, 'finished.json'), {'finished_utc': PV.utc_now(), 'targets': len(data)})
+    print('summary written:', os.path.join(run_dir, 'summary.json'))
     return 0

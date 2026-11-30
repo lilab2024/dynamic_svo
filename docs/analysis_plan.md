@@ -1,6 +1,6 @@
 # Analysis plan (pre-registration) - dynamic_svo
 
-Status: all sections are fixed except the items marked as open (revision 17). Every other section is filled in during stage 3 and committed before any result it governs is computed. Every revision is a separate commit that states which results had been seen before the revision. Decision numbers refer to _private/notes/decisions.md.
+Status: all sections are fixed except the items marked as open (revision 18). Every other section is filled in during stage 3 and committed before any result it governs is computed. Every revision is a separate commit that states which results had been seen before the revision. Decision numbers refer to _private/notes/decisions.md.
 
 ## 1. Research questions and hypotheses
 
@@ -12,7 +12,7 @@ H2. For each learned architecture, V4 has a lower FAR than each of the independe
 
 H3 (two-sided). For each learned architecture, V5 (dynamic phi, time-headway-ratio rule) differs in FAR from each of V0 to V3 and from V4.
 
-H4 (descriptive). The number of the seven architectures for which H2 is supported.
+H4 (descriptive). The number of the seven architectures for which H2 is supported, H2 counting as supported for an architecture only when all four comparisons of V4 against V0 to V3 are supported (D091).
 
 H5 (two-sided, descriptive). Differences in FAR between V4 of each learned architecture and each of the four classical controllers, with confidence intervals and no direction stated in advance.
 
@@ -90,7 +90,7 @@ Safety and efficiency (sections 6.4 and 6.5) are reported for every controller; 
 
 6.4 Safety. Minimum gap to the immediate leader, 5th percentile of time to collision over closing vehicle pairs, collisions, safety-layer interventions and infeasible steps (section 5.5).
 
-6.5 Efficiency. Mean speed and flow of the simulated vehicles, reported as relative change against the all-human baseline in the same scenario.
+6.5 Efficiency. Mean speed and flow of the simulated vehicles, reported as relative change against the all-human baseline in the same scenario: the percentage change is computed per scenario (after averaging seeds), then averaged over scenarios, with a paired cluster-bootstrap 95 percent interval (D090).
 
 6.6 Computational definitions (D087). Standard deviations use ddof 0 over the valid steps of the window. Steps from the first non-positive gap of a simulated vehicle on are excluded and the scenario is flagged as a collision. Pairwise ratios run from L1 to the ego and on to the fifth follower. TTC uses every simulated vehicle and its leader at every step where the follower is faster. The safety-layer share and infeasible steps count the steps after the warm-up; h below zero is counted for the ego pair after the warm-up. Flow is 3600 times the mean speed divided by the mean of gap plus leader length over the simulated vehicles.
 
@@ -137,3 +137,4 @@ R1.1 lane influence: single-lane ring; discussed as a limitation. R1.2 platoon s
 - Revision 15 (2026-11-28): sections 7.4 (technical faults) and 8.3 (execution) fixed (D078). Results seen before this revision: as for revision 14; no controller evaluation, baseline or metric result.
 - Revision 16 (2026-11-29): section 4.4b warm-up and controller history fixed (D081, D082). Results seen before this revision: as for revision 15, plus the progress counts of the running training study (number of finished runs, no losses inspected); no controller evaluation, baseline or metric result.
 - Revision 17 (2026-11-29): sections 6.6, 7.1 and 8.2 made operational (D084 to D087). Results seen before this revision: as for revision 16; no controller evaluation, baseline or metric result.
+- Revision 18 (2026-11-30): sections 6.5 (computation of relative efficiency change) and 1 (H2 support per architecture) made operational (D090, D091). Results seen before this revision: as for revision 17, plus the smoke evaluation F051 (scenario counts, collision counts and run times of the four baselines on development data; no metric values were looked at).
