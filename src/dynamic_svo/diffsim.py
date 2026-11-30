@@ -101,3 +101,48 @@ def rollout(lead_x, lead_v, x0, v0, lengths, policy, idm_params, variant, horizo
     res['x'] = torch.stack(xs, dim=2)
     res['v'] = torch.stack(vs, dim=2)
     return res
+
+
+@torch.no_grad()
+def simulate(lead_x, lead_v, x0, v0, lengths, policy, idm_params, horizon, shield_ego=True, ego_rec=None,
+             warmup=0, v_prev0=None, dt=C.SIM_DT_S):
+    # Evaluation run without gradients (analysis_plan.md sections 4 and 6; D081). For k < warmup the ego follows
+    # its recording ego_rec = (x_rec, v_rec) of shape (B, >= warmup + 1); the policy is still called every step
+    # so that stateful controllers see the history, but its output is used only from step warmup on.
+    B = x0.shape[0]
+    n_lead = lead_x.shape[1]
+    ego = n_lead
+    xs = [torch.cat([lead_x[:, :, 0], x0], dim=1)]
+    vs = [torch.cat([lead_v[:, :, 0], v0], dim=1)]
+    v_prev = vs[0] if v_prev0 is None else v_prev0
+    acc, act_l, inf_l = [], [], []
+    for k in range(horizon):
+        x, v = xs[-1], vs[-1]
+        gap = torch.cat([torch.full_like(x[:, :1], float('inf')), x[:, :-1] - lengths[:, :-1] - x[:, 1:]], dim=1)
+        obs = {'step': k, 'x': x, 'v': v, 'gap': gap, 'length': lengths, 'v_prev': v_prev, 'ego': ego}
+        a_cmd = policy(obs)
+        a_f = idm_accel(v[:, ego + 1:], v[:, ego:-1], gap[:, ego + 1:], idm_params)
+        xn_f, vn_f = ballistic_step(x[:, ego + 1:], v[:, ego + 1:], a_f, dt)
+        if k < warmup:
+            xe_n, ve_n = ego_rec[0][:, k + 1], ego_rec[1][:, k + 1]
+            a_e = (ve_n - v[:, ego]) / dt
+            act = torch.zeros(B, dtype=torch.bool, device=x.device)
+            inf = torch.zeros(B, dtype=torch.bool, device=x.device)
+        else:
+            if shield_ego:
+                a_e, act, inf = shield(a_cmd, gap[:, ego], v[:, ego], v[:, ego - 1], dt)
+            else:
+                a_e = a_cmd
+                act = torch.zeros(B, dtype=torch.bool, device=x.device)
+                inf = torch.zeros(B, dtype=torch.bool, device=x.device)
+            xe_n, ve_n = ballistic_step(x[:, ego], v[:, ego], a_e, dt)
+        xn = torch.cat([lead_x[:, :, k + 1], xe_n[:, None], xn_f], dim=1)
+        vn = torch.cat([lead_v[:, :, k + 1], ve_n[:, None], vn_f], dim=1)
+        acc.append(torch.cat([a_e[:, None], a_f], dim=1))
+        act_l.append(act)
+        inf_l.append(inf)
+        v_prev = v
+        xs.append(xn)
+        vs.append(vn)
+    return {'x': torch.stack(xs, dim=2), 'v': torch.stack(vs, dim=2), 'a': torch.stack(acc, dim=2),
+            'shield_active': torch.stack(act_l, dim=1), 'shield_infeasible': torch.stack(inf_l, dim=1)}

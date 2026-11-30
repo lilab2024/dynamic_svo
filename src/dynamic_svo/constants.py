@@ -135,3 +135,23 @@ LLM_ARCHS = ('qwen', 'sandra_qwen')
 # Architectures in the formal study (D075; D022 revised after the timing trial F043, before any evaluation)
 LEARNED_ARCHS = ('lstm', 'tcn', 'transformer', 'diffusion', 'vadv2', 'qwen', 'sandra_qwen')
 DROPPED_ARCHS = ('mamba', 'transformer_attnres')  # code kept, not trained in the study
+
+# Evaluation (analysis_plan.md sections 3.1, 4.4, 6; D034, D035, D081, D082)
+WARMUP_STEPS = 30  # first 3 s of every window: ego follows its recording, then the controller takes over (D081)
+AVG_WINDOW_STEPS = 380  # 38 s averaging window of the Stern controllers, data inside the usable interval only (D082)
+ACC_K1 = 0.23  # 1/s2 (Milanes and Shladover 2014)
+ACC_K2 = 0.07  # 1/s
+ACC_T = 1.5  # s
+ACC_S0 = 2.0  # m
+FS_DX0 = (4.5, 5.25, 6.0)  # m (Stern et al. 2018)
+FS_D = (1.5, 1.0, 0.5)  # m/s2
+PI_GL = 7.0  # m
+PI_GU = 30.0  # m
+PI_VCATCH = 1.0  # m/s
+PI_GAMMA = 2.0  # m
+PI_HEADWAY = 2.0  # s, safety distance max(2 s x dv, 4 m)
+PI_DXS_MIN = 4.0  # m
+LOWLEVEL_TAU_ACC = 0.73  # s, rise time 1.6 s / 2.2
+LOWLEVEL_TAU_BRAKE = 0.36  # s, rise time 0.8 s / 2.2
+LOWLEVEL_BRAKE_THRESHOLD = 0.25  # m/s
+
