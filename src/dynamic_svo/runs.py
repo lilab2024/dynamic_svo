@@ -90,9 +90,9 @@ def run_calibration(run_dir, loader, intervals=None, seed=C.CAL_SEED, maxiter=C.
     return full
 
 
-def cli(argv, loader=None, code_dir=None, intervals=None, expected_idm_md5=None):
+def cli(argv, loader=None, code_dir=None, intervals=None, expected_idm_md5=None, model_kwargs=None):
     ap = argparse.ArgumentParser(prog='dynamic_svo')
-    ap.add_argument('task', choices=['calibrate', 'train', 'study'])
+    ap.add_argument('task', choices=['calibrate', 'train', 'study', 'evaluate'])
     ap.add_argument('--data-dir', required=True)
     ap.add_argument('--results-root', required=True)
     ap.add_argument('--run-id', default=None)
@@ -111,16 +111,22 @@ def cli(argv, loader=None, code_dir=None, intervals=None, expected_idm_md5=None)
     ap.add_argument('--llm-parallel', type=int, default=1)
     ap.add_argument('--min-free-mb', type=int, default=15000)
     ap.add_argument('--poll-s', type=int, default=30)
+    ap.add_argument('--split', default='dev', choices=['dev', 'test'])
+    ap.add_argument('--targets', default='')
+    ap.add_argument('--chunk', type=int, default=256)
+    ap.add_argument('--i-confirm-frozen-test-run', action='store_true')
     a = ap.parse_args(argv)
     if a.seed is None:
         a.seed = C.CAL_SEED if a.task == 'calibrate' else 0
-    if a.task in ('calibrate', 'train') and not a.run_id:
+    if a.task in ('calibrate', 'train', 'evaluate') and not a.run_id:
         print('REFUSED: --run-id is required for ' + a.task)
         return 5
     if a.task == 'train':
         return _cli_train(a, loader, code_dir, intervals, expected_idm_md5)
     if a.task == 'study':
         return _cli_study(a, code_dir)
+    if a.task == 'evaluate':
+        return _cli_evaluate(a, loader, code_dir, intervals, expected_idm_md5, model_kwargs)
     code_dir = code_dir or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     state = PV.working_tree_state(code_dir)
     if not state['clean']:
@@ -310,4 +316,88 @@ def _cli_study(a, code_dir):
     ST.run_study(jobs, a.results_root, launch, is_alive, free_mb, log,
                  parallel={'light': a.light_parallel, 'llm': a.llm_parallel}, min_free_mb=a.min_free_mb,
                  poll_s=a.poll_s, status_path=os.path.join(study_dir, 'study_status.json'), was_launched=was_launched)
+    return 0
+
+
+def _cli_evaluate(a, loader, code_dir, intervals, expected_idm_md5, model_kwargs):
+    import torch
+
+    from . import evaluate as EV
+
+    code_dir = code_dir or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    state = PV.working_tree_state(code_dir)
+    if not state['clean']:
+        print('REFUSED: working tree not clean; modified', state['modified'], 'untracked', state['untracked'])
+        return 2
+    if a.split == 'test' and not a.i_confirm_frozen_test_run:
+        print('REFUSED: the test split needs --i-confirm-frozen-test-run (analysis_plan.md section 7.5)')
+        return 6
+    targets = [t for t in a.targets.split(',') if t]
+    if not targets:
+        print('REFUSED: no targets')
+        return 5
+    try:
+        idm, _, idm_md5 = load_idm_params(a.results_root, a.idm_run, expected_idm_md5)
+    except (D.DataIntegrityError, FileNotFoundError) as e:
+        print('REFUSED:', str(e))
+        return 4
+    try:
+        run_dir = new_run_dir(a.results_root, a.run_id)
+    except FileExistsError:
+        print('REFUSED: run folder already exists:', os.path.join(a.results_root, a.run_id))
+        return 3
+    exps = C.DEV_SET if a.split == 'dev' else C.TEST_SET
+    device = a.device if (a.device != 'cuda' or torch.cuda.is_available()) else 'cpu'
+    settings = {'split': a.split, 'experiments': list(exps), 'targets': targets, 'idm_run': a.idm_run, 'idm_params_md5': idm_md5,
+                'device': device, 'chunk': a.chunk, 'warmup_steps': C.WARMUP_STEPS}
+    data_files = {} if loader is not None else {e: D.csv_path(a.data_dir, e) for e in exps}
+    write_json_exclusive(os.path.join(run_dir, 'provenance.json'), PV.collect(code_dir, a.task, settings, data_files))
+    log_path = os.path.join(run_dir, 'run.log')
+
+    def log(msg):
+        line = PV.utc_now() + ' ' + msg
+        with open(log_path, 'a', encoding='utf-8', newline='') as fh:
+            fh.write(line + chr(10))
+        print(line, flush=True)
+
+    if loader is None:
+        def loader(exp):
+            return D.load_experiment(a.data_dir, exp, allow_test=(a.split == 'test'))
+    t0 = time.time()
+    summary = {}
+    try:
+        W = EV.build_windows(loader, idm, exps, intervals=intervals, allow_test=(a.split == 'test'))
+        log('windows: %d from %s in %.1f s' % (len(W['meta']), ' '.join(exps), time.time() - t0))
+        for tgt in targets:
+            t1 = time.time()
+            if tgt in EV.BASELINES:
+                res = EV.run_controller(W, tgt, chunk=a.chunk, device=device)
+            else:
+                rdir = os.path.join(a.results_root, tgt)
+                fin = os.path.join(rdir, 'finished.json')
+                if not os.path.isfile(fin):
+                    log('skip %s: not finished' % tgt)
+                    summary[tgt] = 'not finished'
+                    continue
+                with open(fin, encoding='utf-8') as fh:
+                    if json.load(fh).get('diverged'):
+                        log('skip %s: diverged' % tgt)
+                        summary[tgt] = 'diverged'
+                        continue
+                model, s = EV.load_trained(rdir, model_kwargs=model_kwargs, device=device)
+                res = EV.run_controller(W, tgt, model=model, chunk=a.chunk, device=device)
+                del model
+                if device == 'cuda':
+                    torch.cuda.empty_cache()
+            EV.write_csv(os.path.join(run_dir, 'metrics_' + tgt + '.csv'), res)
+            n_coll = sum(1 for r in res if r['collision'])
+            summary[tgt] = {'scenarios': len(res), 'collisions': n_coll}
+            log('%s: %d scenarios, %d with collision, %.1f s' % (tgt, len(res), n_coll, time.time() - t1))
+    except Exception as e:
+        log('FAILED: ' + type(e).__name__ + ': ' + str(e))
+        write_json_exclusive(os.path.join(run_dir, 'failed.json'), {'error': type(e).__name__ + ': ' + str(e),
+                                                                   'traceback': traceback.format_exc(), 'finished_utc': PV.utc_now()})
+        return 1
+    write_json_exclusive(os.path.join(run_dir, 'finished.json'), {'finished_utc': PV.utc_now(), 'elapsed_s': round(time.time() - t0, 1),
+                                                                 'targets': summary})
     return 0
