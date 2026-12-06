@@ -8,7 +8,7 @@ import numpy as np
 from . import constants as C
 from . import stats as ST
 
-TRAIN_RE = re.compile('^train_([a-z_]+)_(V[0-5])_s([0-9]+)_[0-9a-f]{8}(_r[0-9]+)?$')
+TRAIN_RE = re.compile('^train_([a-z0-9_]+)_(V[0-5])_s([0-9]+)_[0-9a-f]{8}(_r[0-9]+)?$')
 FLOAT_KEYS = ('far', 'speed_std', 'spacing_std', 'min_gap_ego', 'ttc_p05', 'shield_share', 'infeasible_steps',
               'h_negative_steps', 'mean_speed', 'flow_vph', 'pair_ratio_0', 'pair_ratio_1', 'pair_ratio_2', 'pair_ratio_3',
               'pair_ratio_4', 'pair_ratio_5')
